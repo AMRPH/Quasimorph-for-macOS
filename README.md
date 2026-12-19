@@ -4,6 +4,15 @@ Builds a macOS app for **your own Steam or Windows copy** of Quasimorph.
 
 No game files are included here. Nothing is uploaded.
 
+## Steam fixes in this fork
+
+This is an unofficial fork of [kvyb/Quasimorph-for-macOS](https://github.com/kvyb/Quasimorph-for-macOS). The Apple Silicon [v0.4.0 download](https://github.com/AMRPH/Quasimorph-for-macOS/releases/tag/v0.4.0) includes two changes for Steam users.
+
+- After Quasimorph exits, the launcher waits for Steam Cloud and asks the Windows Steam client inside the app to quit. Your Mac Steam client stays open. If Steam reports no sync status, the launcher waits 10 seconds. For a pending upload it waits up to 90 seconds. It never force-quits Steam.
+- When Steam has installed the game icon, the launcher uses it as a transparent Finder icon. It keeps any custom icon you have already set.
+
+The launcher reads local Steam logs for app 2059170. If those logs are unavailable or their format changes, you may need to exit the bundled Steam client manually. The local-copy launcher and graphics settings are unchanged.
+
 ## It works
 
 ![Quasimorph 1.0 running in the generated macOS wrapper](assets/quasimorph-running-macos.webp)
@@ -132,7 +141,7 @@ Then retry with details:
 
 ## Build from source
 
-Requires Xcode Command Line Tools:
+Building requires Xcode Command Line Tools. Running the XCTest suite requires Xcode.
 
 ```bash
 swift test

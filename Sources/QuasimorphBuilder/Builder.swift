@@ -314,7 +314,7 @@ public enum GameLayout {
 }
 
 public final class QuasimorphBuilder {
-    public static let version = "0.3.0"
+    public static let version = "0.4.0"
 
     private let fileManager = FileManager.default
     private let options: BuildOptions
@@ -550,6 +550,12 @@ public final class QuasimorphBuilder {
         }
         try Launcher.script(for: options.source).write(to: launcher, atomically: true, encoding: .utf8)
         try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: launcher.path)
+        if case .steam = options.source {
+            guard let executable = Bundle.main.executableURL else {
+                throw BuilderFailure.message("Cannot locate the Steam icon helper.")
+            }
+            try fileManager.copyItem(at: executable, to: app.appendingPathComponent("Contents/MacOS/QuasimorphIcon"))
+        }
     }
 
     private func initializePrefix(in app: URL) throws {
@@ -953,6 +959,73 @@ if [ ! -f "$GAME_EXE" ]; then
   show_message "Steam will open the Quasimorph install screen. Sign in, install the game, then open this app again to play."
   exec "$WINE" "$STEAM_EXE" 'steam://install/2059170'
 fi
+
+# Use only the icon installed by Steam on this Mac.
+"$CONTENTS_DIR/MacOS/QuasimorphIcon"
+
+# Follow only this session in the bundled Steam client. Keep the original
+# launcher PID for Wine so macOS can still manage the app normally.
+game_offset=$(stat -f %z logs/gameprocess_log.txt 2>/dev/null || echo 0)
+cloud_offset=$(stat -f %z logs/cloud_log.txt 2>/dev/null || echo 0)
+/usr/bin/perl - "$$" "$WINE" "$STEAM_EXE" "$game_offset" "$cloud_offset" "$DYLD_FALLBACK_LIBRARY_PATH" <<'WATCH' &
+use strict;
+use warnings;
+my ($launcher, $wine, $steam, $game_pos, $cloud_pos, $libpath) = @ARGV;
+$ENV{DYLD_FALLBACK_LIBRARY_PATH} = $libpath;
+
+# Steam restarts itself when it installs a client update. In that case
+# follow only a process executing this exact copy of steam.exe.
+my $replacement;
+sub steam_alive {
+    return $replacement ? kill(0, $replacement) : getppid == $launcher;
+}
+
+sub new_lines {
+    my ($path, $pos) = @_;
+    open my $log, '<', $path or return ();
+    $$pos = 0 if -s $log < $$pos;  # rotated log
+    seek $log, $$pos, 0 or return ();
+    my @lines;
+    while (my $line = <$log>) {
+        last unless $line =~ /\n\z/;
+        push @lines, $line;
+        $$pos = tell $log;
+    }
+    return @lines;
+}
+
+my ($running, $exited, $sync) = (0, 0, 0);
+while (1) {
+    unless (steam_alive()) {
+        last if $exited;
+        sleep 2;
+        open my $pids, '-|', '/usr/sbin/lsof', '-nP', '-a', '-d', 'txt', '-t', $steam or last;
+        my $pid = <$pids>;
+        last unless defined $pid && $pid =~ /^(\d+)$/;
+        $replacement = $1;
+    }
+    for (new_lines('logs/gameprocess_log.txt', \$game_pos)) {
+        if (/AppID 2059170 adding PID .*Quasimorph\.exe/i) {
+            ($running, $exited, $sync) = (1, 0, 0);
+        } elsif ($running && /Remove 2059170 from running list/) {
+            $running = 0;
+            $exited = time;
+        }
+    }
+    for (new_lines('logs/cloud_log.txt', \$cloud_pos)) {
+        next unless /\[AppID 2059170\]/;
+        $sync = 1 if /Starting sync .*AC Exit/;
+        $sync = 2 if $sync && /Upload complete|Failed sync/;
+    }
+    # Let Steam finish uploads. If offline or logging is disabled, request
+    # a normal client exit instead of forcibly stopping Wine.
+    if ($exited && time - $exited >= ($sync == 2 ? 2 : $sync ? 90 : 10)) {
+        exec $wine, $steam, '-shutdown' if steam_alive();
+        exit;
+    }
+    sleep 1;
+}
+WATCH
 
 exec "$WINE" "$STEAM_EXE" \
   -applaunch 2059170 \

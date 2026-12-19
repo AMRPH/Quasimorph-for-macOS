@@ -104,6 +104,23 @@ final class BuilderTests: XCTestCase {
         XCTAssertFalse(script.contains("wine.log"))
     }
 
+    func testSessionAndIconAreOnlyUsedForInstalledSteamGame() throws {
+        let script = Launcher.steamScript
+        let install = try XCTUnwrap(script.range(of: "steam://install/2059170"))
+        let icon = try XCTUnwrap(script.range(of: "MacOS/QuasimorphIcon"))
+        let monitor = try XCTUnwrap(script.range(of: "game_offset="))
+        let play = try XCTUnwrap(script.range(of: "-applaunch 2059170"))
+        XCTAssertLessThan(install.upperBound, icon.lowerBound)
+        XCTAssertLessThan(icon.upperBound, monitor.lowerBound)
+        XCTAssertLessThan(monitor.upperBound, play.lowerBound)
+        XCTAssertTrue(script.contains("Remove 2059170 from running list"))
+        XCTAssertTrue(script.contains("Upload complete"))
+        XCTAssertTrue(script.contains("exec $wine, $steam, '-shutdown'"))
+        XCTAssertFalse(script.contains("wineserver -k"))
+        XCTAssertFalse(Launcher.gameFilesScript.contains("QuasimorphIcon"))
+        XCTAssertFalse(Launcher.gameFilesScript.contains("-shutdown"))
+    }
+
     func testAppPlistRemovesRetinaFlagForWineMouseInput() throws {
         let app = temporary.appendingPathComponent("Quasimorph.app", isDirectory: true)
         let contents = app.appendingPathComponent("Contents", isDirectory: true)

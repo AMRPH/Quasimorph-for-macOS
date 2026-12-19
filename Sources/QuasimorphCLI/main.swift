@@ -123,6 +123,12 @@ private func parseBuild(_ rawArguments: [String], steam: Bool = false) throws ->
     )
 }
 
+let executable = URL(fileURLWithPath: CommandLine.arguments[0])
+if executable.lastPathComponent == "QuasimorphIcon" {
+    SteamIcon.applyIfAvailable(contents: executable.deletingLastPathComponent().deletingLastPathComponent())
+    exit(0)
+}
+
 do {
     var arguments = Array(CommandLine.arguments.dropFirst())
     if arguments.isEmpty || arguments[0] == "-h" || arguments[0] == "--help" || arguments[0] == "help" {
